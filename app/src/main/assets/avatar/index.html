@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#090b12">
+<style>
+*{box-sizing:border-box}html,body,#avatar{width:100%;height:100%;margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#342435 0%,#15121d 58%,#090b12 100%)}
+#avatar canvas{display:block;width:100%;height:100%}#state{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#c9b8c7;font:11px system-ui;letter-spacing:1.5px;opacity:.8}
+</style>
+</head>
+<body>
+<div id="avatar"></div><div id="state">KAVYA · LOADING</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/","@interviewflowai/talking-avatar":"https://cdn.jsdelivr.net/npm/@interviewflowai/talking-avatar@0.3.2/dist/index.js"}}
+</script>
+<script type="module">
+import { TalkingAvatar } from "@interviewflowai/talking-avatar";
+const state=document.getElementById("state");
+try {
+ const avatar=new TalkingAvatar({container:document.getElementById("avatar")});
+ await avatar.ready;
+ window.kavyaAvatar=avatar;
+ window.setKavyaAvatarState=(s)=>{avatar.setStatus(s==="thinking"?"thinking":"listening");state.textContent="KAVYA · "+s.toUpperCase()};
+ window.attachKavyaAudio=(stream)=>avatar.attachStream(stream);
+ state.textContent="KAVYA · READY";
+} catch(e) { state.textContent="AVATAR COULD NOT LOAD · CHECK INTERNET"; console.error(e); }
+</script>
+</body>
+</html>
