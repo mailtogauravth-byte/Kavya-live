@@ -11,11 +11,13 @@ Kavya Live is an Android-first AI companion prototype targeting the Google Pixel
 - Recent local conversation context is passed to the selected provider for continuity when switching providers.
 - Supertonic 3 neural TTS through sherpa-onnx is integrated as an offline voice candidate, with Android system TTS fallback.
 - User-selected portrait URI is persisted locally; the app does not upload the portrait to the AI provider.
+- MediaPipe Tasks Vision is now included as the on-device face-tracking foundation for future facial landmark and expression-blendshape processing.
 - Gemini credentials are sent in the `x-goog-api-key` request header rather than a URL query string.
 
 ## Known limitations — do not mistake these for completed features
 
 - A selected photograph is currently displayed as a static image. Photorealistic facial animation and accurate audio-to-mouth lip-sync are NOT implemented.
+- MediaPipe is a tracking/measurement component, not a still-photo animation engine. Its Gradle library is included, but the Face Landmarker model asset, camera/frame pipeline, avatar rig/warping, and speech-driven lip-sync still need implementation and device testing.
 - The placeholder illustrated face has basic blink/listening/speaking states; it is not a human-realistic avatar.
 - Neural voice model download, voice identity, Hindi/Hinglish quality, latency, thermals and battery use require testing on a physical Pixel 8a.
 - Speech recognition uses Android SpeechRecognizer. On-device recognition is selected when Android reports it is available; otherwise Android may use its configured recognition service.
