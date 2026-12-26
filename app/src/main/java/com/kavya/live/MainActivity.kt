@@ -326,11 +326,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (key.isNullOrBlank()) { showSettings = true; status = "Add your ${provider.displayName} API key first."; return@IconButton }
                     draft = ""
                     lines.add(ChatLine("user", message))
-                    scope.launch(Dispatchers.IO) { memoryStore.saveTurn("user", message) }
                     busy = true
                     status = "Sending securely to ${provider.displayName}…"
                     scope.launch {
                         try {
+                            withContext(Dispatchers.IO) { memoryStore.saveTurn("user", message) }
                             val history = buildList {
                                 add(ChatTurn("system", "You are Kavya, a warm, thoughtful, emotionally intelligent AI companion. Speak naturally in the language the user uses, including Hindi and Hinglish. Be honest about being an AI. Maintain continuity using the conversation context provided. Never claim to have performed actions you have not performed."))
                                 addAll(lines.takeLast(24).map { ChatTurn(it.role, it.text) })
