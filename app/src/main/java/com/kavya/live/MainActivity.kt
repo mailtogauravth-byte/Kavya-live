@@ -140,19 +140,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         lifecycleScope.launch {
             speaking.value = true
             try {
-            try {
-                voiceStatus.value = "Preparing Kavya's natural voice…"
-                val engine = neuralVoice ?: SherpaVoiceEngine(applicationContext).also { neuralVoice = it }
-                engine.speak(text)
-                voiceStatus.value = "Speaking offline · multilingual neural voice"
-            } catch (error: Exception) {
-                voiceStatus.value = "Neural voice unavailable; using installed system voice."
-                if (ttsReady) {
-                    tts?.setSpeechRate(0.96f)
-                    tts?.setPitch(1.04f)
-                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kavya-reply")
-                } else {
-                    voiceStatus.value = "Voice unavailable: ${error.localizedMessage ?: "unknown error"}"
+                try {
+                    voiceStatus.value = "Preparing Kavya's natural voice…"
+                    val engine = neuralVoice ?: SherpaVoiceEngine(applicationContext).also { neuralVoice = it }
+                    engine.speak(text)
+                    voiceStatus.value = "Speaking offline · multilingual neural voice"
+                } catch (error: Exception) {
+                    voiceStatus.value = "Neural voice unavailable; using installed system voice."
+                    if (ttsReady) {
+                        tts?.setSpeechRate(0.96f)
+                        tts?.setPitch(1.04f)
+                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kavya-reply")
+                    } else {
+                        voiceStatus.value = "Voice unavailable: ${error.localizedMessage ?: "unknown error"}"
+                    }
                 }
             } finally {
                 speaking.value = false
