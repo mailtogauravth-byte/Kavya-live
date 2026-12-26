@@ -184,16 +184,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) {
-            val result = tts?.setLanguage(Locale.getDefault())
-            voiceStatus.value = if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                "TTS is ready, but the device voice for your language is missing. Install an offline voice in Android settings."
-            } else {
-                "On-device speech recognition status checked. Android text-to-speech is ready."
-            }
-        } else {
+        if (status != TextToSpeech.SUCCESS) {
+            ttsReady = false
             voiceStatus.value = "Android text-to-speech could not initialize."
+            return
+        }
+        val language = Locale.getDefault().language
+        val offlineVoice = tts?.voices?.firstOrNull {
+            !it.isNetworkConnectionRequired && it.locale.language == language
+        }
+        if (offlineVoice != null) {
+            tts?.voice = offlineVoice
+            ttsReady = true
+            voiceStatus.value = "On-device speech output is ready."
+        } else {
+            ttsReady = false
+            voiceStatus.value = "No installed offline voice was found for your language. Install an offline voice in Android text-to-speech settings."
         }
     }
 
