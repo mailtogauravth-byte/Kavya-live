@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -191,7 +192,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 ttsReady = false
                 voiceStatus.value = "No installed voice supports ${locale.displayLanguage}. Add one in Android TTS settings."
-            } else voiceStatus.value = "Voice output ready."
+            } else {
+                voiceStatus.value = "Voice output ready."
+                tts?.speak("Hello Gaurav. I am Kavya. Welcome back. Connect my live AI brain and let us talk.", TextToSpeech.QUEUE_FLUSH, null, "kavya-welcome")
+            }
         } else voiceStatus.value = "Android text-to-speech could not initialize."
     }
 
@@ -213,6 +217,7 @@ private fun KavyaScreen(
     onSpeak: (String) -> Unit,
     onAsk: (String, List<ChatLine>, (String?, String?) -> Unit) -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     var apiKey by remember { mutableStateOf("") }
     var connected by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(transcript) }
@@ -266,7 +271,7 @@ private fun KavyaScreen(
                     ) { Text("Connect") }
                     TextButton(onClick = { apiKey = ""; connected = false; status = "Disconnected. The key is not saved." }) { Text("Clear key") }
                 }
-                TextButton(onClick = { /* link is shown below as plain URL */ }) { Text("Get a free-tier key at aistudio.google.com") }
+                TextButton(onClick = { uriHandler.openUri("https://aistudio.google.com/apikey") }) { Text("Get a Gemini API key") }
                 Text("Your key stays in app memory and is not written to disk. Google AI Studio free-tier availability and limits depend on account and region.", color = Color(0xFF9E98A6), fontSize = 10.sp)
             }
         }
@@ -320,7 +325,6 @@ private fun KavyaScreen(
                                         messages.add(ChatLine(reply, false))
                                         status = "Live AI connected · Reply received."
                                     } else {
-                                        messages.removeAt(messages.lastIndex)
                                         messages.add(ChatLine("I couldn't reach the AI service: ${error ?: "unknown error"}", false))
                                         status = error ?: "Connection failed."
                                     }
