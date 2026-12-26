@@ -31,5 +31,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Sherpa-ONNX: Apache-2.0 on-device neural TTS runtime.
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+    implementation("org.apache.commons:commons-compress:1.27.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
