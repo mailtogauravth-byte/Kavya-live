@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.kavya.live.bridge.*
+import com.kavya.live.voice.SherpaVoiceEngine
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var neuralVoice: SherpaVoiceEngine? = null
     private lateinit var keyStore: SecureKeyStore
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startListening() else voiceStatus.value = "Microphone permission denied."
@@ -123,11 +126,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var onRecognized: ((String) -> Unit)? = null
 
     private fun speak(text: String) {
-        if (ttsReady) {
-            tts?.setSpeechRate(0.96f)
-            tts?.setPitch(1.04f)
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kavya-reply")
-        } else voiceStatus.value = "No Android voice is ready. Install a Hindi/English voice in system settings."
+        lifecycleScope.launch {
+            try {
+                voiceStatus.value = "Preparing Kavya's natural Hindi voice…"
+                val engine = neuralVoice ?: SherpaVoiceEngine(applicationContext).also { neuralVoice = it }
+                engine.speak(text)
+                voiceStatus.value = "Speaking offline · Hindi neural voice"
+            } catch (error: Exception) {
+                voiceStatus.value = "Neural voice unavailable; using installed system voice."
+                if (ttsReady) {
+                    tts?.setSpeechRate(0.96f)
+                    tts?.setPitch(1.04f)
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kavya-reply")
+                } else {
+                    voiceStatus.value = "Voice unavailable: ${error.localizedMessage ?: "unknown error"}"
+                }
+            }
+        }
     }
 
     override fun onInit(status: Int) {
@@ -143,6 +158,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         recognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
+        neuralVoice?.close()
         super.onDestroy()
     }
 
@@ -258,7 +274,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }) { Icon(Icons.Default.Send, "Send", tint = Color(0xFFE5A7C4)) }
             }
-            Text("AI requests use your provider's internet API and may incur charges. Voice is spoken using installed Android TTS.", color = Color(0xFF77717F), fontSize = 9.sp, modifier = Modifier.padding(bottom = 6.dp))
+            Text("AI uses your selected provider's internet API. Hindi neural voice downloads once, then runs offline.", color = Color(0xFF77717F), fontSize = 9.sp, modifier = Modifier.padding(bottom = 6.dp))
         }
     }
 
