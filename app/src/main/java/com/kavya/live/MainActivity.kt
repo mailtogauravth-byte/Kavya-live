@@ -49,6 +49,8 @@ import com.kavya.live.bridge.*
 import com.kavya.live.voice.SherpaVoiceEngine
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private data class ChatLine(val role: String, val text: String)
@@ -56,6 +58,8 @@ private data class ChatLine(val role: String, val text: String)
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val listening = mutableStateOf(false)
     private val voiceStatus = mutableStateOf("Ready")
+    private val speaking = mutableStateOf(false)
+    private lateinit var memoryStore: ConversationMemoryStore
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -68,6 +72,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         keyStore = SecureKeyStore(this)
+        memoryStore = ConversationMemoryStore(this)
         tts = TextToSpeech(this, this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -78,6 +83,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     keyStore = keyStore,
                     listening = listening.value,
                     voiceStatus = voiceStatus.value,
+                    speaking = speaking.value,
                     speak = { speak(it) },
                     onListen = { requestListening() }
                 )
@@ -132,6 +138,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String) {
         lifecycleScope.launch {
+            speaking.value = true
+            try {
             try {
                 voiceStatus.value = "Preparing Kavya's natural voice…"
                 val engine = neuralVoice ?: SherpaVoiceEngine(applicationContext).also { neuralVoice = it }
@@ -146,6 +154,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 } else {
                     voiceStatus.value = "Voice unavailable: ${error.localizedMessage ?: "unknown error"}"
                 }
+            } finally {
+                speaking.value = false
             }
         }
     }
@@ -164,12 +174,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         tts?.stop()
         tts?.shutdown()
         neuralVoice?.close()
+        memoryStore.closeStore()
         super.onDestroy()
     }
 
     @Composable
     private fun KavyaScreen(keyStore: SecureKeyStore, listening: Boolean, voiceStatus: String,
-                             speak: (String) -> Unit, onListen: () -> Unit) {
+                             speaking: Boolean, speak: (String) -> Unit, onListen: () -> Unit) {
         val context = this
         val scope = rememberCoroutineScope()
         val prefs = remember { getSharedPreferences("kavya_ui", MODE_PRIVATE) }
@@ -193,7 +204,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var busy by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf("Connect an API provider to start talking.") }
         val lines = remember { mutableStateListOf<ChatLine>() }
+        var showClearMemoryDialog by remember { mutableStateOf(false) }
         val client = remember { AiBridgeClient() }
+
+        LaunchedEffect(Unit) {
+            val restored = withContext(Dispatchers.IO) { memoryStore.recentTurns(40) }
+            lines.clear()
+            restored.forEach { lines.add(ChatLine(it.role, it.content)) }
+            if (restored.isNotEmpty()) status = "Restored ${restored.size} recent messages from this device."
+        }
 
         onRecognized = { heard -> draft = heard; status = "Voice captured — tap Send to ask Kavya." }
         LaunchedEffect(providerName) {
@@ -219,7 +238,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    AnimatedFace(listening = listening, speaking = busy.not() && lines.lastOrNull()?.role == "assistant")
+                    AnimatedFace(listening = listening, speaking = speaking)
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -260,7 +279,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            Text(status, color = Color(0xFFBEB4C2), fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(status, color = Color(0xFFBEB4C2), fontSize = 11.sp, modifier = Modifier.weight(1f).padding(vertical = 5.dp))
+                TextButton(onClick = { showClearMemoryDialog = true }, enabled = lines.isNotEmpty()) { Text("Clear memory", fontSize = 10.sp) }
+            }
+            if (showClearMemoryDialog) {
+                AlertDialog(
+                    onDismissRequest = { showClearMemoryDialog = false },
+                    title = { Text("Clear Kavya's local memory?") },
+                    text = { Text("This permanently deletes the saved conversation history on this phone. It does not delete messages held by an AI provider.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { memoryStore.clear() }
+                                lines.clear()
+                                status = "Local conversation memory cleared."
+                                showClearMemoryDialog = false
+                            }
+                        }) { Text("Clear") }
+                    },
+                    dismissButton = { TextButton(onClick = { showClearMemoryDialog = false }) { Text("Cancel") } }
+                )
+            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                 if (lines.isEmpty()) item {
                     Text("Say hello. Connect OpenAI, Claude or Gemini in settings to give Kavya her AI brain.", color = Color(0xFF8F8997), fontSize = 14.sp)
@@ -285,13 +325,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (key.isNullOrBlank()) { showSettings = true; status = "Add your ${provider.displayName} API key first."; return@IconButton }
                     draft = ""
                     lines.add(ChatLine("user", message))
+                    scope.launch(Dispatchers.IO) { memoryStore.saveTurn("user", message) }
                     busy = true
                     status = "Sending securely to ${provider.displayName}…"
                     scope.launch {
                         try {
-                            val history = lines.takeLast(12).map { ChatTurn(it.role, it.text) }
+                            val history = buildList {
+                                add(ChatTurn("system", "You are Kavya, a warm, thoughtful, emotionally intelligent AI companion. Speak naturally in the language the user uses, including Hindi and Hinglish. Be honest about being an AI. Maintain continuity using the conversation context provided. Never claim to have performed actions you have not performed."))
+                                addAll(lines.takeLast(24).map { ChatTurn(it.role, it.text) })
+                            }
                             val reply = client.send(ProviderConnection(provider, key, model.trim(), endpoint.trim()), history)
                             lines.add(ChatLine("assistant", reply.text))
+                            withContext(Dispatchers.IO) { memoryStore.saveTurn("assistant", reply.text) }
                             status = "${reply.provider.displayName} · ${reply.model}"
                             speak(reply.text)
                         } catch (e: Exception) {
