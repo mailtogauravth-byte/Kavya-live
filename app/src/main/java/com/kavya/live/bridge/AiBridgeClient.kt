@@ -20,10 +20,8 @@ class AiBridgeClient {
                 AiProvider.ANTHROPIC -> anthropicBody(connection, turns)
                 AiProvider.GEMINI -> geminiBody(turns)
             }
-            val requestUrl = if (connection.provider == AiProvider.GEMINI) {
-                endpoint + (if (endpoint.contains("?")) "&key=" else "?key=") + connection.apiKey
-            } else endpoint
-            val actual = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
+            // Keep credentials out of URLs, which can be retained in proxy/server access logs.
+            val actual = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20_000
                 readTimeout = 60_000
@@ -34,7 +32,7 @@ class AiBridgeClient {
                         setRequestProperty("x-api-key", connection.apiKey)
                         setRequestProperty("anthropic-version", "2023-06-01")
                     }
-                    AiProvider.GEMINI -> Unit
+                    AiProvider.GEMINI -> setRequestProperty("x-goog-api-key", connection.apiKey)
                     else -> setRequestProperty("Authorization", "Bearer ${connection.apiKey}")
                 }
             }
@@ -83,8 +81,12 @@ class AiBridgeClient {
             (0 until blocks.length()).mapNotNull { blocks.optJSONObject(it)?.optString("text") }
                 .filter { it.isNotBlank() }.joinToString("\n")
         }
-        AiProvider.GEMINI -> json.getJSONArray("candidates").getJSONObject(0)
-            .getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text")
+        AiProvider.GEMINI -> {
+            val parts = json.getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts")
+            (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }
+                .filter { it.isNotBlank() }.joinToString("\n")
+        }
     }.also { require(it.isNotBlank()) { "The provider returned an empty response." } }
 
     private fun safeError(raw: String): String = try {
