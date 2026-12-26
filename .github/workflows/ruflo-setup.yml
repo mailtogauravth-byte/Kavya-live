@@ -2,7 +2,7 @@ name: Ruflo Cloud Setup
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'rebuild/**' ]
   workflow_dispatch:
 
 permissions:
