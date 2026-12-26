@@ -2,36 +2,38 @@
 
 Kavya Live is an Android-first AI companion prototype targeting the Google Pixel 8a.
 
-## Current implementation
+## Implemented in this build
 
 - Native Jetpack Compose Android app.
 - Multi-provider HTTPS bridge for OpenAI, Anthropic Claude, Gemini and OpenAI-compatible endpoints.
 - Provider credentials encrypted with Android Keystore AES-GCM.
-- On-device conversation archive using SQLite. Recent turns are restored after app restarts and can be cleared from the app.
-- Recent local conversation context is sent to whichever provider the user selects, so switching providers can retain continuity.
+- On-device SQLite conversation archive. Recent turns are restored after app restarts and can be cleared in-app.
+- Recent local conversation context is passed to the selected provider for continuity when switching providers.
 - Supertonic 3 neural TTS through sherpa-onnx is integrated as an offline voice candidate, with Android system TTS fallback.
-- User-selected portrait stays in the device's photo provider; the app stores its URI, not a copy of the image.
+- User-selected portrait URI is persisted locally; the app does not upload the portrait to the AI provider.
+- Gemini credentials are sent in the `x-goog-api-key` request header rather than a URL query string.
 
-## Important limitations — not yet complete
+## Known limitations — do not mistake these for completed features
 
-- A selected photograph is currently displayed as a static image. It is not yet a photorealistically animated face.
-- The placeholder illustrated face has basic blink/listening/speaking states; this is not facial animation or phoneme-accurate lip-sync.
-- Neural voice model download, voice identity, Hindi/Hinglish quality, latency, thermals and battery use still require testing on a physical Pixel 8a.
+- A selected photograph is currently displayed as a static image. Photorealistic facial animation and accurate audio-to-mouth lip-sync are NOT implemented.
+- The placeholder illustrated face has basic blink/listening/speaking states; it is not a human-realistic avatar.
+- Neural voice model download, voice identity, Hindi/Hinglish quality, latency, thermals and battery use require testing on a physical Pixel 8a.
 - Speech recognition uses Android SpeechRecognizer. On-device recognition is selected when Android reports it is available; otherwise Android may use its configured recognition service.
 - Persistent local history is conversation continuity, not an automatically curated long-term personal memory profile.
-- Meta AI/Muse is not included because there is no supported public consumer API contract in this app. Only documented, authorized provider APIs are supported.
+- Meta AI/Muse is not integrated: there is no supported public consumer API contract in this app. Only documented, authorized provider APIs are supported.
+- The app is not fully offline: AI replies require a provider API key and internet connection. Hosted AI usage may cost money.
 
 ## Portrait animation research
 
 The official [LivePortrait](https://github.com/KlingAIResearch/LivePortrait) project animates source portraits, but its official implementation is a Python/PyTorch pipeline with pretrained model weights and is not a ready-to-run native Android library. It needs a separate device/GPU feasibility and licensing evaluation before integration.
 
-[MediaPipe Face Landmarker](https://github.com/google-ai-edge/mediapipe-samples/tree/main/examples/face_landmarker/android) has an Android sample that detects facial landmarks and expression blendshapes. Detection alone does not deform or animate a still photograph. A real photo-driven avatar needs a compatible facial animation/warping model or a rigged 3D avatar, plus audio-to-mouth timing.
+[MediaPipe Face Landmarker](https://github.com/google-ai-edge/mediapipe-samples/tree/main/examples/face_landmarker/android) detects facial landmarks and expression blendshapes. Detection alone does not deform or animate a still photograph. A photo-driven avatar needs a compatible facial animation/warping model or rigged 3D avatar, plus audio-to-mouth timing. This feature cannot honestly be marked complete until that model is integrated and tested on the target phone.
 
 ## Build
 
 Open the project in Android Studio with JDK 17 and Android SDK 36, sync Gradle, and run the app configuration on an ARM64 Android device.
 
-GitHub Actions builds a debug APK on pushes and pull requests to the feature branch.
+GitHub Actions builds a debug APK on pushes and pull requests to the feature branch. The APK is published as a 14-day workflow artifact.
 
 ## Privacy and cost
 
