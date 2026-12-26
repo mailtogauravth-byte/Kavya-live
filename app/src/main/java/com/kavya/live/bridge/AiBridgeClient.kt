@@ -18,9 +18,12 @@ class AiBridgeClient {
             val body = when (connection.provider) {
                 AiProvider.OPENAI, AiProvider.OPENAI_COMPATIBLE -> openAiBody(connection, turns)
                 AiProvider.ANTHROPIC -> anthropicBody(connection, turns)
-                AiProvider.GEMINI -> geminiBody(connection, turns)
+                AiProvider.GEMINI -> geminiBody(turns)
             }
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            val requestUrl = if (connection.provider == AiProvider.GEMINI) {
+                endpoint + (if (endpoint.contains("?")) "&key=" else "?key=") + connection.apiKey
+            } else endpoint
+            val actual = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20_000
                 readTimeout = 60_000
@@ -31,20 +34,11 @@ class AiBridgeClient {
                         setRequestProperty("x-api-key", connection.apiKey)
                         setRequestProperty("anthropic-version", "2023-06-01")
                     }
-                    AiProvider.GEMINI -> Unit // Gemini API key is added as a query parameter below.
+                    AiProvider.GEMINI -> Unit
                     else -> setRequestProperty("Authorization", "Bearer ${connection.apiKey}")
                 }
             }
-            val finalUrl = if (connection.provider == AiProvider.GEMINI) {
-                URL(endpoint + if (endpoint.contains("?")) "&key=" else "?key=" + connection.apiKey)
-            } else URL(endpoint)
             try {
-                val actual = if (connection.provider == AiProvider.GEMINI) {
-                    (finalUrl.openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"; connectTimeout = 20_000; readTimeout = 60_000; doOutput = true
-                        setRequestProperty("Content-Type", "application/json")
-                    }
-                } else conn
                 actual.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = actual.responseCode
                 val stream = if (code in 200..299) actual.inputStream else actual.errorStream
@@ -52,7 +46,7 @@ class AiBridgeClient {
                 if (code !in 200..299) throw IllegalStateException("Provider returned HTTP $code: ${safeError(response)}")
                 BridgeReply(connection.provider, connection.model, extractText(connection.provider, JSONObject(response)))
             } finally {
-                conn.disconnect()
+                actual.disconnect()
             }
         }
 
@@ -69,7 +63,7 @@ class AiBridgeClient {
         }
     }
 
-    private fun geminiBody(c: ProviderConnection, turns: List<ChatTurn>): JSONObject {
+    private fun geminiBody(turns: List<ChatTurn>): JSONObject {
         val contents = JSONArray()
         turns.filter { it.role != "system" }.forEach {
             contents.put(JSONObject().put("role", if (it.role == "assistant") "model" else "user")
