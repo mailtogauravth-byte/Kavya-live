@@ -34,5 +34,6 @@ dependencies {
     // Sherpa-ONNX: Apache-2.0 on-device neural TTS runtime.
     implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
