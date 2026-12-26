@@ -9,6 +9,8 @@ import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsCallback
+import java.util.HashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,14 +43,20 @@ class SherpaVoiceEngine(context: Context) {
         withContext(Dispatchers.IO) {
             val engine = ensureEngine()
             val language = if (text.any { it in '\u0900'..'\u097F' }) "hi" else "en"
-            val generation = GenerationConfig(
-                sid = 3,
-                numSteps = 8,
-                speed = 0.98f,
-                extra = mapOf("lang" to language)
+            val generation = GenerationConfig().apply {
+                setSid(3)
+                setNumSteps(8)
+                setSpeed(0.98f)
+                setExtra(HashMap<String, String>().apply { put("lang", language) })
+            }
+            val audio = engine.generateWithConfigAndCallback(
+                text,
+                generation,
+                object : OfflineTtsCallback {
+                    override fun invoke(samples: FloatArray): Int = 1
+                }
             )
-            val audio = engine.generateWithConfigAndCallback(text, generation) { 1 }
-            playPcm(audio.samples, audio.sampleRate)
+            playPcm(audio.getSamples(), audio.getSampleRate())
         }
     }
 
@@ -75,21 +83,22 @@ class SherpaVoiceEngine(context: Context) {
         check(required.all { File(modelFolder, it).exists() }) {
             "Kavya's multilingual neural voice model could not be installed."
         }
-        val supertonic = OfflineTtsSupertonicModelConfig(
-            durationPredictor = File(modelFolder, "duration_predictor.int8.onnx").absolutePath,
-            textEncoder = File(modelFolder, "text_encoder.int8.onnx").absolutePath,
-            vectorEstimator = File(modelFolder, "vector_estimator.int8.onnx").absolutePath,
-            vocoder = File(modelFolder, "vocoder.int8.onnx").absolutePath,
-            ttsJson = File(modelFolder, "tts.json").absolutePath,
-            unicodeIndexer = File(modelFolder, "unicode_indexer.bin").absolutePath,
-            voiceStyle = File(modelFolder, "voice.bin").absolutePath
-        )
-        val modelConfig = OfflineTtsModelConfig(
-            supertonic = supertonic,
-            numThreads = 2,
-            debug = false
-        )
-        return OfflineTts(OfflineTtsConfig(model = modelConfig)).also { tts = it }
+        val supertonic = OfflineTtsSupertonicModelConfig.builder()
+            .setDurationPredictor(File(modelFolder, "duration_predictor.int8.onnx").absolutePath)
+            .setTextEncoder(File(modelFolder, "text_encoder.int8.onnx").absolutePath)
+            .setVectorEstimator(File(modelFolder, "vector_estimator.int8.onnx").absolutePath)
+            .setVocoder(File(modelFolder, "vocoder.int8.onnx").absolutePath)
+            .setTtsJson(File(modelFolder, "tts.json").absolutePath)
+            .setUnicodeIndexer(File(modelFolder, "unicode_indexer.bin").absolutePath)
+            .setVoiceStyle(File(modelFolder, "voice.bin").absolutePath)
+            .build()
+        val modelConfig = OfflineTtsModelConfig.builder()
+            .setSupertonic(supertonic)
+            .setNumThreads(2)
+            .setDebug(false)
+            .build()
+        val config = OfflineTtsConfig.builder().setModel(modelConfig).build()
+        return OfflineTts(config).also { tts = it }
     }
 
     private fun downloadModel(destination: File) {
