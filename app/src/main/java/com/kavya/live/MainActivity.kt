@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -11,6 +12,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
 import com.kavya.live.bridge.*
 import com.kavya.live.voice.SherpaVoiceEngine
 import androidx.lifecycle.lifecycleScope
@@ -168,6 +173,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val context = this
         val scope = rememberCoroutineScope()
         val prefs = remember { getSharedPreferences("kavya_ui", MODE_PRIVATE) }
+        var avatarUri by remember { mutableStateOf(prefs.getString("avatar_uri", null)?.let(Uri::parse)) }
+        val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                avatarUri = uri
+                prefs.edit().putString("avatar_uri", uri.toString()).apply()
+            }
+        }
         var providerName by remember { mutableStateOf(prefs.getString("provider", "OPENAI") ?: "OPENAI") }
         val provider = AiProvider.fromId(providerName) ?: AiProvider.OPENAI
         var apiKey by remember { mutableStateOf(keyStore.read(provider.name).orEmpty()) }
@@ -196,13 +211,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 IconButton(onClick = { showSettings = !showSettings }) { Icon(Icons.Default.Settings, "Provider settings", tint = Color(0xFFE5A7C4)) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AnimatedFace(listening = listening, speaking = busy.not() && lines.lastOrNull()?.role == "assistant")
+                if (avatarUri != null) {
+                    AsyncImage(
+                        model = avatarUri,
+                        contentDescription = "Kavya's original photo",
+                        modifier = Modifier.size(118.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    AnimatedFace(listening = listening, speaking = busy.not() && lines.lastOrNull()?.role == "assistant")
+                }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Kavya", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Medium)
                     Text(if (listening) "Listening…" else if (busy) "Thinking…" else "Here with you", color = Color(0xFFDCA7C0), fontSize = 12.sp)
                     Text(voiceStatus, color = Color(0xFF8F8997), fontSize = 10.sp)
                 }
+            }
+            TextButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
+                Text(if (avatarUri == null) "Select Kavya's original photo" else "Change Kavya's photo")
             }
             if (showSettings) {
                 Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF191923))) {
