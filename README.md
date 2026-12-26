@@ -1,26 +1,30 @@
 # Kavya Live
 
-An Android-first, on-device AI companion prototype for Google Pixel 8a.
+Android companion prototype for Google Pixel 8a.
 
-## Goals
-- Free/open-source components; no paid avatar API or required cloud account.
-- On-device-first conversation, with optional internet connectivity.
-- Voice input/output and an expressive, lip-synced avatar.
-- Hindi, English and Hinglish support where compatible local models are available.
+## Current build (0.3.0)
+- Native Android app with a live Gemini 2.5 Flash text conversation screen.
+- Chat history is sent to Gemini using the official Google Generative Language REST endpoint.
+- On-device Android speech recognition is used for microphone input where available.
+- Android TextToSpeech reads assistant replies aloud.
+- API key is held only in app memory for the current session and is not written to disk.
+- HTTPS only; no key is embedded in source or APK.
 
-## Current status
-The app now includes a native voice-foundation screen: microphone permission handling, Android on-device speech recognition (when the device reports it is available), and text-to-speech restricted to an installed offline voice matching the device language. It is still not a finished AI companion: no LLM is connected yet, and no 3D avatar is bundled.
+## Connect live AI
+1. Create a Gemini API key in Google AI Studio: https://aistudio.google.com/apikey
+2. Open Kavya Live, paste the key in the Gemini connection panel, and tap Connect.
+3. Type a message or tap Speak, then tap Send.
+
+A Google AI Studio key is required for this direct client prototype. Free-tier availability, quotas, model access and regional eligibility are controlled by Google and can change. Do not share the key or commit it to GitHub. For production, move provider credentials to a secured backend proxy.
+
+## Not yet complete
+- The original owner-approved Kavya portrait is not present in this repository. Do not substitute another face; re-upload the exact photograph to add it.
+- No rigged 3D avatar, facial-expression animation or real-time lip-sync is bundled yet.
+- Gemini is the first live provider. Claude, OpenAI and other providers are not yet integrated.
+- Current Android TTS is a device voice, not a premium cloned/expressive voice.
 
 ## Build
-Open in Android Studio, install Android SDK 35, sync Gradle and run the app on an ARM64 Android device.
-
-## Planned integrations
-- [llama.kt](https://github.com/tensai-app/llama.kt): local GGUF inference on Android.
-- [TalkingHead](https://github.com/met4citizen/TalkingHead): browser-based 3D avatar, expressions and lip-sync; requires a compatible rigged 3D model.
-- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx): candidate for a portable offline speech engine; not yet vendored or linked.
-
-## Device constraints
-Start with a small quantized GGUF model and measure memory, heat, battery and tokens/second on Pixel 8a. Model files are not committed here. Android's built-in voice recognizer and TTS require installed offline language/voice packs; the app deliberately does not fall back to a cloud recognizer.
+Open in Android Studio, install Android SDK 36, sync Gradle and run on an ARM64 Android device. GitHub Actions builds a debug APK on pushes to main.
 
 ## Privacy
-Keep the reference photograph local to the device unless the owner explicitly chooses otherwise. Never upload private photos or model files to a public repository.
+The Gemini key is held in process memory only. Chat messages are sent to Google's Gemini API when the user sends them. Microphone recognition uses Android's on-device recognizer when available. The owner's reference photograph should remain local unless the owner explicitly chooses otherwise.
