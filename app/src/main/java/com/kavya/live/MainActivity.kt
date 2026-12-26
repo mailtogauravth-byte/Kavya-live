@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -29,6 +31,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -237,16 +241,28 @@ private fun KavyaScreen(
         Text("K A V Y A   L I V E", color = Color.White, fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
         Text("A real conversation starts here", color = Color(0xFFBDB5C3), fontSize = 12.sp)
 
-        // The owner's reference portrait is intentionally not replaced with a different face.
-        Box(
-            Modifier.size(188.dp).background(
-                Brush.radialGradient(listOf(Color(0xFF68485F), Color(0xFF302633), Color(0xFF17151E))),
-                CircleShape
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("K", color = Color(0xFFF5E8EF), fontSize = 78.sp, fontWeight = FontWeight.ExtraLight)
-        }
+        // Talking Avatar (MIT) renders a 3D face and audio-driven lip sync in this WebView.
+        // This is a temporary stock development avatar; the owner's portrait is not in the repo.
+        val context = LocalContext.current
+        AndroidView(
+            modifier = Modifier.fillMaxWidth().height(250.dp),
+            factory = { viewContext ->
+                WebView(viewContext).apply {
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    webViewClient = WebViewClient()
+                    val page = viewContext.assets.open("avatar/index.html").bufferedReader().use { it.readText() }
+                    loadDataWithBaseURL(
+                        "https://appassets.androidplatform.net/assets/avatar/",
+                        page,
+                        "text/html",
+                        "UTF-8",
+                        null
+                    )
+                }
+            }
+        )
         Text("Kavya", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Medium)
         Text("Your AI companion", color = Color(0xFFC5B7C1), fontSize = 12.sp)
 
