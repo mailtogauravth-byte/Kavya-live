@@ -201,9 +201,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var model by remember { mutableStateOf(prefs.getString("model_${provider.name}", defaultModel(provider)) ?: defaultModel(provider)) }
         var endpoint by remember { mutableStateOf(prefs.getString("endpoint_${provider.name}", provider.defaultEndpoint) ?: provider.defaultEndpoint) }
         var draft by remember { mutableStateOf("") }
-        var showSettings by remember { mutableStateOf(keyStore.read(provider.name).isNullOrBlank()) }
+        var showSettings by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
-        var status by remember { mutableStateOf("Connect an API provider to start talking.") }
+        var status by remember { mutableStateOf("Ready · offline companion mode") }
         var memoryNotes by remember { mutableStateOf(prefs.getString("memory_notes", "") ?: "") }
         val lines = remember { mutableStateListOf<ChatLine>() }
         var showClearMemoryDialog by remember { mutableStateOf(false) }
@@ -213,7 +213,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val restored = withContext(Dispatchers.IO) { memoryStore.recentTurns(40) }
             lines.clear()
             restored.forEach { lines.add(ChatLine(it.role, it.content)) }
-            if (restored.isNotEmpty()) status = "Restored ${restored.size} recent messages from this device."
+            if (restored.isNotEmpty()) status = "Your recent conversations are ready."
+            kotlinx.coroutines.delay(900)
+            val greeting = "Namaste! I’m Kavya. I’m happy you’re here. You can talk to me anytime."
+            lines.add(ChatLine("assistant", greeting))
+            speak(greeting)
         }
 
         onRecognized = { heard -> draft = heard; status = "Voice captured — tap Send to ask Kavya." }
@@ -227,7 +231,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("KAVYA LIVE", color = Color.White, letterSpacing = 3.sp, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("A companion that listens and responds", color = Color(0xFFAAA4B2), fontSize = 11.sp)
+                    Text("Your companion · always ready to listen", color = Color(0xFFAAA4B2), fontSize = 11.sp)
                 }
                 IconButton(onClick = { showSettings = !showSettings }) { Icon(Icons.Default.Settings, "Provider settings", tint = Color(0xFFE5A7C4)) }
             }
@@ -320,7 +324,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                 if (lines.isEmpty()) item {
-                    Text("Say hello. Connect OpenAI, Claude or Gemini in settings to give Kavya her AI brain.", color = Color(0xFF8F8997), fontSize = 14.sp)
+                    Text("Namaste! I’m Kavya. Tap the microphone or type a message to talk with me.", color = Color(0xFF8F8997), fontSize = 14.sp)
                 }
                 items(lines) { line ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.role == "user") Arrangement.End else Arrangement.Start) {
@@ -339,7 +343,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 IconButton(enabled = draft.isNotBlank() && !busy, onClick = {
                     val message = draft.trim()
                     val key = keyStore.read(provider.name)
-                    if (key.isNullOrBlank()) { showSettings = true; status = "Add your ${provider.displayName} API key first."; return@IconButton }
+                    if (key.isNullOrBlank()) {
+                        draft = ""
+                        lines.add(ChatLine("user", message))
+                        val localReply = offlineCompanionReply(message)
+                        lines.add(ChatLine("assistant", localReply))
+                        status = "Offline companion · connect an AI provider for open-ended knowledge."
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                memoryStore.saveTurn("user", message)
+                                memoryStore.saveTurn("assistant", localReply)
+                            }
+                            speak(localReply)
+                        }
+                        return@IconButton
+                    }
                     draft = ""
                     lines.add(ChatLine("user", message))
                     busy = true
@@ -364,6 +382,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }) { Icon(Icons.Default.Send, "Send", tint = Color(0xFFE5A7C4)) }
             }
             Text("AI uses your selected provider's internet API. Multilingual neural voice downloads once, then runs offline.", color = Color(0xFF77717F), fontSize = 9.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
+    }
+
+    private fun offlineCompanionReply(message: String): String {
+        val text = message.trim().lowercase(Locale.ROOT)
+        return when {
+            text.matches(Regex("^(hi|hello|hey|namaste|नमस्ते|हेलो)[!. ]*$")) -> "Hello! It’s lovely to hear from you. Tell me what’s on your mind."
+            text.contains("how are you") || text.contains("कैसी हो") -> "I’m here with you and ready to listen. How are you feeling today?"
+            text.contains("your name") || text.contains("who are you") || text.contains("तुम कौन") -> "I’m Kavya, your AI companion. I can talk aloud and keep conversation history on this phone. Connect an AI provider when you want broader, up-to-date answers."
+            text.contains("what can you do") || text.contains("क्या कर") -> "I can listen, speak replies, and keep a local conversation history. For detailed research and broad knowledge, an AI provider connection is needed."
+            else -> "I’m listening. I can chat in this offline mode, but I don’t yet have a full language model installed on this phone. Open the settings button to connect an AI provider for intelligent answers; provider access may require an API key and can have usage costs."
         }
     }
 
