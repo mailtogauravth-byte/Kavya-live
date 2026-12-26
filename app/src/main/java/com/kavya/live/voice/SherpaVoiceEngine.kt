@@ -114,7 +114,14 @@ class SherpaVoiceEngine(context: Context) {
                     output.mkdirs()
                 } else {
                     output.parentFile?.mkdirs()
-                    FileOutputStream(output).use { tar.copyTo(it) }
+                    FileOutputStream(output).use { stream ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            val count = tar.read(buffer)
+                            if (count < 0) break
+                            stream.write(buffer, 0, count)
+                        }
+                    }
                 }
                 entry = tar.nextTarEntry
             }
