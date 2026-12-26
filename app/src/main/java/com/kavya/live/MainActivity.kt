@@ -133,10 +133,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun speak(text: String) {
         lifecycleScope.launch {
             try {
-                voiceStatus.value = "Preparing Kavya's natural Hindi voice…"
+                voiceStatus.value = "Preparing Kavya's natural voice…"
                 val engine = neuralVoice ?: SherpaVoiceEngine(applicationContext).also { neuralVoice = it }
                 engine.speak(text)
-                voiceStatus.value = "Speaking offline · Hindi neural voice"
+                voiceStatus.value = "Speaking offline · multilingual neural voice"
             } catch (error: Exception) {
                 voiceStatus.value = "Neural voice unavailable; using installed system voice."
                 if (ttsReady) {
@@ -301,7 +301,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }) { Icon(Icons.Default.Send, "Send", tint = Color(0xFFE5A7C4)) }
             }
-            Text("AI uses your selected provider's internet API. Hindi neural voice downloads once, then runs offline.", color = Color(0xFF77717F), fontSize = 9.sp, modifier = Modifier.padding(bottom = 6.dp))
+            Text("AI uses your selected provider's internet API. Multilingual neural voice downloads once, then runs offline.", color = Color(0xFF77717F), fontSize = 9.sp, modifier = Modifier.padding(bottom = 6.dp))
         }
     }
 
