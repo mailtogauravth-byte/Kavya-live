@@ -1,0 +1,63 @@
+name: Ruflo Cloud Setup
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/ruflo-setup.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ruflo-cloud-setup
+  cancel-in-progress: false
+
+jobs:
+  initialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Kavya Live
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Preserve project instructions and MCP config
+        run: |
+          mkdir -p /tmp/kavya-preserve
+          cp CLAUDE.md /tmp/kavya-preserve/CLAUDE.md
+          cp .mcp.json /tmp/kavya-preserve/mcp.json
+
+      - name: Initialize Ruflo in cloud runner
+        run: npx --yes ruflo@latest init
+
+      - name: Restore Kavya-specific instructions and MCP configuration
+        run: |
+          cp /tmp/kavya-preserve/CLAUDE.md CLAUDE.md
+          cp /tmp/kavya-preserve/mcp.json .mcp.json
+
+      - name: Commit Ruflo-generated project scaffold
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- .claude .claude-flow
+          if git diff --cached --quiet; then
+            echo "Ruflo scaffold already present; no changes to commit."
+          else
+            git commit -m "chore: initialize Ruflo agent scaffold [skip ci]"
+            git push
+          fi
+
+      - name: Verify initialized files
+        run: |
+          test -d .claude
+          echo "Ruflo project scaffold is present."
+          find .claude -maxdepth 2 -type f | head -80
