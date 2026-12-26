@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "com.kavya.live"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.kavya.live"
         minSdk = 29
