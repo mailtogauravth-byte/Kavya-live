@@ -10,8 +10,8 @@ android {
         applicationId = "com.kavya.live"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -30,5 +30,12 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Sherpa-ONNX: Apache-2.0 on-device neural TTS runtime.
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    // MediaPipe Face Landmarker: on-device facial landmarks and expression blendshapes.
+    implementation("com.google.mediapipe:tasks-vision:0.10.35")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

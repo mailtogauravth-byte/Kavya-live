@@ -2,8 +2,14 @@ name: Android Debug APK
 
 on:
   push:
+    branches: [ main, feature/ai-bridge-foundation ]
+  pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+concurrency:
+  group: kavya-android-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
