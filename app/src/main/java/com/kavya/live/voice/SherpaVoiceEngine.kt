@@ -8,7 +8,7 @@ import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,11 +23,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Local Hindi neural voice for Kavya. The ~64 MB voice pack is downloaded once,
- * then synthesis and playback happen entirely on-device.
+ * Supertonic 3 multilingual neural voice for Kavya.
+ * The INT8 voice pack is downloaded once; synthesis and playback are on-device.
+ * Runtime: sherpa-onnx (Apache-2.0). Model: Supertonic 3 (OpenRAIL-M).
  *
- * Runtime: sherpa-onnx (Apache-2.0)
- * Voice: Piper hi_IN-priyamvada-medium (model/dataset terms are retained with the model).
+ * F4 / speaker id 3 is the selected female voice style. Hindi and English use
+ * the same speaker identity; language is selected from the text's script.
  */
 class SherpaVoiceEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -39,7 +40,13 @@ class SherpaVoiceEngine(context: Context) {
         require(text.isNotBlank()) { "Nothing to speak." }
         withContext(Dispatchers.IO) {
             val engine = ensureEngine()
-            val generation = GenerationConfig(sid = 0, speed = 0.96f, silenceScale = 0.25f)
+            val language = if (text.any { it in '\u0900'..'\u097F' }) "hi" else "en"
+            val generation = GenerationConfig(
+                sid = 3,
+                numSteps = 8,
+                speed = 0.98f,
+                extra = mapOf("lang" to language)
+            )
             val audio = engine.generateWithConfigAndCallback(text, generation) { 1 }
             playPcm(audio.samples, audio.sampleRate)
         }
@@ -48,41 +55,51 @@ class SherpaVoiceEngine(context: Context) {
     private fun ensureEngine(): OfflineTts {
         tts?.let { return it }
         val root = File(appContext.filesDir, "kavya-voice")
-        val modelFolder = File(root, "vits-piper-hi_IN-priyamvada-medium")
-        val modelFile = File(modelFolder, "hi_IN-priyamvada-medium.onnx")
-        val tokensFile = File(modelFolder, "tokens.txt")
-        if (!modelFile.exists() || !tokensFile.exists()) {
+        val modelFolder = File(root, "sherpa-onnx-supertonic-3-tts-int8-2026-05-11")
+        val required = listOf(
+            "duration_predictor.int8.onnx",
+            "text_encoder.int8.onnx",
+            "vector_estimator.int8.onnx",
+            "vocoder.int8.onnx",
+            "tts.json",
+            "unicode_indexer.bin",
+            "voice.bin"
+        )
+        if (required.any { !File(modelFolder, it).exists() }) {
             root.mkdirs()
-            val archive = File(root, "priyamvada-medium.tar.bz2")
+            val archive = File(root, "supertonic-3-int8.tar.bz2")
             downloadModel(archive)
             extractSafely(archive, root)
             archive.delete()
         }
-        check(modelFile.exists() && tokensFile.exists()) {
-            "Kavya's Hindi voice model could not be installed."
+        check(required.all { File(modelFolder, it).exists() }) {
+            "Kavya's multilingual neural voice model could not be installed."
         }
-        val model = OfflineTtsVitsModelConfig(
-            model = modelFile.absolutePath,
-            tokens = tokensFile.absolutePath,
-            dataDir = File(modelFolder, "espeak-ng-data").absolutePath
+        val supertonic = OfflineTtsSupertonicModelConfig(
+            durationPredictor = File(modelFolder, "duration_predictor.int8.onnx").absolutePath,
+            textEncoder = File(modelFolder, "text_encoder.int8.onnx").absolutePath,
+            vectorEstimator = File(modelFolder, "vector_estimator.int8.onnx").absolutePath,
+            vocoder = File(modelFolder, "vocoder.int8.onnx").absolutePath,
+            ttsJson = File(modelFolder, "tts.json").absolutePath,
+            unicodeIndexer = File(modelFolder, "unicode_indexer.bin").absolutePath,
+            voiceStyle = File(modelFolder, "voice.bin").absolutePath
         )
         val modelConfig = OfflineTtsModelConfig(
-            vits = model,
+            supertonic = supertonic,
             numThreads = 2,
             debug = false
         )
-        val config = OfflineTtsConfig(model = modelConfig, maxNumSentences = 1)
-        return OfflineTts(config).also { tts = it }
+        return OfflineTts(OfflineTtsConfig(model = modelConfig)).also { tts = it }
     }
 
     private fun downloadModel(destination: File) {
         val url = URL(
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/" +
-                "vits-piper-hi_IN-priyamvada-medium.tar.bz2"
+                "sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2"
         )
         val connection = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
-            readTimeout = 90_000
+            readTimeout = 120_000
             instanceFollowRedirects = true
         }
         try {
