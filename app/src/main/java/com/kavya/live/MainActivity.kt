@@ -12,203 +12,290 @@ import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.kavya.live.bridge.*
+import kotlinx.coroutines.launch
 import java.util.Locale
 
+private data class ChatLine(val role: String, val text: String)
+
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
-    private val transcript = mutableStateOf("")
-    private val voiceStatus = mutableStateOf("Checking on-device voice support…")
     private val listening = mutableStateOf(false)
-    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startOnDeviceListening() else voiceStatus.value = "Microphone permission was not granted."
-    }
+    private val voiceStatus = mutableStateOf("Ready")
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private lateinit var keyStore: SecureKeyStore
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startListening() else voiceStatus.value = "Microphone permission denied."
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        keyStore = SecureKeyStore(this)
         tts = TextToSpeech(this, this)
-        voiceStatus.value = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            "On-device speech recognition is available."
-        } else {
-            "This Android build does not report an on-device speech recognizer. No cloud recognizer will be used."
-        }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF090B12)) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        Text("KAVYA LIVE", color = Color.White, fontSize = 13.sp, letterSpacing = 4.sp)
-                        Text("Your AI companion", color = Color.LightGray, fontSize = 13.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Box(
-                            Modifier.size(190.dp).background(
-                                Brush.radialGradient(listOf(Color(0xFF76546C), Color(0xFF302633), Color(0xFF17151E))),
-                                CircleShape
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("K", color = Color(0xFFF5E8EF), fontSize = 84.sp, fontWeight = FontWeight.Light)
-                        }
-                        Text("Kavya", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Medium)
-                        Text("Voice system test", color = Color(0xFFC5B7C1), fontSize = 13.sp)
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF191923))) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("VOICE STATUS", color = Color(0xFFDCA7C0), fontSize = 11.sp, letterSpacing = 2.sp)
-                                Text(voiceStatus.value, color = Color.White, fontSize = 13.sp)
-                                Text("Speech recognition is configured to use Android's on-device recognizer only. If unavailable, Kavya will not silently switch to a cloud service.", color = Color(0xFFAAA5B1), fontSize = 11.sp)
-                            }
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    startOnDeviceListening()
-                                } else {
-                                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            },
-                            enabled = !listening.value,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(if (listening.value) Icons.Default.Mic else Icons.Default.MicOff, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (listening.value) "Listening…" else "Speak to Kavya")
-                        }
-                        OutlinedTextField(
-                            value = transcript.value,
-                            onValueChange = { transcript.value = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Recognized speech") },
-                            minLines = 2,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                focusedBorderColor = Color(0xFFB86B91), unfocusedBorderColor = Color(0xFF625866),
-                                focusedLabelColor = Color(0xFFDCA7C0), unfocusedLabelColor = Color.LightGray
-                            )
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                if (ttsReady && transcript.value.isNotBlank()) {
-                                    tts?.speak(transcript.value, TextToSpeech.QUEUE_FLUSH, null, "kavya-voice-test")
-                                    voiceStatus.value = "Speaking recognized text using the installed Android voice."
-                                } else {
-                                    voiceStatus.value = "Text-to-speech is not ready yet, or there is no text to speak."
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Play voice test")
-                        }
-                        Text("Prototype 0.2 · On-device voice foundation · AI engine not yet connected", color = Color(0xFF817A88), fontSize = 10.sp)
-                    }
-                }
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFE5A7C4), secondary = Color(0xFFB9A0D0),
+                background = Color(0xFF090A10), surface = Color(0xFF171722)
+            )) {
+                KavyaScreen(
+                    keyStore = keyStore,
+                    listening = listening.value,
+                    voiceStatus = voiceStatus.value,
+                    speak = { speak(it) },
+                    onListen = { requestListening() }
+                )
             }
         }
     }
 
-    private fun startOnDeviceListening() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            voiceStatus.value = "On-device recognition is unavailable on this device configuration. Cloud fallback is disabled."
+    private fun requestListening() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceStatus.value = "Speech recognition is unavailable. Install/enable a speech service on Android."
             return
         }
         try {
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
-                speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        listening.value = true
-                        voiceStatus.value = "Listening on-device…"
-                    }
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { listening.value = false }
-                    override fun onError(error: Int) {
-                        listening.value = false
-                        voiceStatus.value = "Speech recognition ended (code $error). Try again or check the offline language pack."
-                    }
-                    override fun onResults(results: Bundle?) {
-                        listening.value = false
-                        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) {
-                            transcript.value = text
-                            voiceStatus.value = "Speech captured locally. This prototype does not send it to an AI service."
-                        } else {
-                            voiceStatus.value = "No speech was recognized."
-                        }
-                    }
-                    override fun onPartialResults(partialResults: Bundle?) {
-                        val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) transcript.value = text
-                    }
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
-            }
+            recognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { listening.value = true; voiceStatus.value = "Listening…" }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { listening.value = false; voiceStatus.value = "Thinking…" }
+                override fun onError(error: Int) { listening.value = false; voiceStatus.value = "Didn't catch that. Tap the mic and try again." }
+                override fun onResults(results: Bundle?) {
+                    listening.value = false
+                    val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!heard.isNullOrBlank()) onRecognized?.invoke(heard) else voiceStatus.value = "No speech detected."
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             recognizer?.startListening(intent)
         } catch (e: Exception) {
             listening.value = false
-            voiceStatus.value = "Could not start the on-device recognizer: ${e.localizedMessage ?: "unknown error"}"
+            voiceStatus.value = "Could not start microphone: ${e.localizedMessage ?: "unknown error"}"
         }
     }
 
+    private var onRecognized: ((String) -> Unit)? = null
+
+    private fun speak(text: String) {
+        if (ttsReady) {
+            tts?.setSpeechRate(0.96f)
+            tts?.setPitch(1.04f)
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kavya-reply")
+        } else voiceStatus.value = "No Android voice is ready. Install a Hindi/English voice in system settings."
+    }
+
     override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) {
-            ttsReady = false
-            voiceStatus.value = "Android text-to-speech could not initialize."
-            return
-        }
-        val language = Locale.getDefault().language
-        val offlineVoice = tts?.voices?.firstOrNull {
-            !it.isNetworkConnectionRequired && it.locale.language == language
-        }
-        if (offlineVoice != null) {
-            tts?.voice = offlineVoice
-            ttsReady = true
-            voiceStatus.value = "On-device speech output is ready."
-        } else {
-            ttsReady = false
-            voiceStatus.value = "No installed offline voice was found for your language. Install an offline voice in Android text-to-speech settings."
+        ttsReady = status == TextToSpeech.SUCCESS
+        if (ttsReady) {
+            val result = tts?.setLanguage(Locale("hi", "IN"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED)
+                tts?.setLanguage(Locale.US)
         }
     }
 
     override fun onDestroy() {
         recognizer?.destroy()
-        recognizer = null
         tts?.stop()
         tts?.shutdown()
-        tts = null
         super.onDestroy()
+    }
+
+    @Composable
+    private fun KavyaScreen(keyStore: SecureKeyStore, listening: Boolean, voiceStatus: String,
+                             speak: (String) -> Unit, onListen: () -> Unit) {
+        val context = this
+        val scope = rememberCoroutineScope()
+        val prefs = remember { getSharedPreferences("kavya_ui", MODE_PRIVATE) }
+        var providerName by remember { mutableStateOf(prefs.getString("provider", "OPENAI") ?: "OPENAI") }
+        val provider = AiProvider.fromId(providerName) ?: AiProvider.OPENAI
+        var apiKey by remember { mutableStateOf(keyStore.read(provider.name).orEmpty()) }
+        var model by remember { mutableStateOf(prefs.getString("model_${provider.name}", defaultModel(provider)) ?: defaultModel(provider)) }
+        var endpoint by remember { mutableStateOf(prefs.getString("endpoint_${provider.name}", provider.defaultEndpoint) ?: provider.defaultEndpoint) }
+        var draft by remember { mutableStateOf("") }
+        var showSettings by remember { mutableStateOf(keyStore.read(provider.name).isNullOrBlank()) }
+        var busy by remember { mutableStateOf(false) }
+        var status by remember { mutableStateOf("Connect an API provider to start talking.") }
+        val lines = remember { mutableStateListOf<ChatLine>() }
+        val client = remember { AiBridgeClient() }
+
+        onRecognized = { heard -> draft = heard; status = "Voice captured — tap Send to ask Kavya." }
+        LaunchedEffect(providerName) {
+            apiKey = keyStore.read(provider.name).orEmpty()
+            model = prefs.getString("model_${provider.name}", defaultModel(provider)) ?: defaultModel(provider)
+            endpoint = prefs.getString("endpoint_${provider.name}", provider.defaultEndpoint) ?: provider.defaultEndpoint
+        }
+
+        Column(Modifier.fillMaxSize().background(Color(0xFF090A10)).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("KAVYA LIVE", color = Color.White, letterSpacing = 3.sp, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("A companion that listens and responds", color = Color(0xFFAAA4B2), fontSize = 11.sp)
+                }
+                IconButton(onClick = { showSettings = !showSettings }) { Icon(Icons.Default.Settings, "Provider settings", tint = Color(0xFFE5A7C4)) }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AnimatedFace(listening = listening, speaking = busy.not() && lines.lastOrNull()?.role == "assistant")
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Kavya", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Medium)
+                    Text(if (listening) "Listening…" else if (busy) "Thinking…" else "Here with you", color = Color(0xFFDCA7C0), fontSize = 12.sp)
+                    Text(voiceStatus, color = Color(0xFF8F8997), fontSize = 10.sp)
+                }
+            }
+            if (showSettings) {
+                Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF191923))) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CONNECT AN AI", color = Color(0xFFE5A7C4), fontSize = 11.sp, letterSpacing = 2.sp)
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { expanded = true }) { Text(provider.displayName + "  ▾") }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                AiProvider.entries.forEach { item -> DropdownMenuItem(text = { Text(item.displayName) }, onClick = { providerName = item.name; prefs.edit().putString("provider", item.name).apply(); expanded = false }) }
+                            }
+                        }
+                        OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(), label = { Text("Your API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("Model") }, singleLine = true)
+                        if (provider == AiProvider.OPENAI_COMPATIBLE) OutlinedTextField(endpoint, { endpoint = it }, Modifier.fillMaxWidth(), label = { Text("HTTPS API endpoint") }, singleLine = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                try {
+                                    keyStore.save(provider.name, apiKey.trim())
+                                    prefs.edit().putString("model_${provider.name}", model.trim()).putString("endpoint_${provider.name}", endpoint.trim()).apply()
+                                    status = "${provider.displayName} key encrypted and saved on this device."
+                                    showSettings = false
+                                } catch (e: Exception) { status = e.message ?: "Could not save key." }
+                            }, enabled = apiKey.isNotBlank()) { Text("Save securely") }
+                            TextButton(onClick = { keyStore.remove(provider.name); apiKey = ""; status = "Saved key removed." }) { Text("Disconnect") }
+                        }
+                        Text("Your key is encrypted with Android Keystore. API usage may be billed by the provider. Messages are sent only to the provider you select.", color = Color(0xFFAAA5B1), fontSize = 10.sp)
+                    }
+                }
+            }
+            Text(status, color = Color(0xFFBEB4C2), fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp))
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                if (lines.isEmpty()) item {
+                    Text("Say hello. Connect OpenAI, Claude or Gemini in settings to give Kavya her AI brain.", color = Color(0xFF8F8997), fontSize = 14.sp)
+                }
+                items(lines) { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.role == "user") Arrangement.End else Arrangement.Start) {
+                        Surface(color = if (line.role == "user") Color(0xFF3B2940) else Color(0xFF1B1B27), shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 310.dp)) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(if (line.role == "user") "YOU" else "KAVYA", color = Color(0xFFDCA7C0), fontSize = 9.sp, letterSpacing = 1.sp)
+                                Text(line.text, color = Color.White, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                IconButton(onClick = onListen, enabled = !busy) { Icon(Icons.Default.Mic, "Speak", tint = Color(0xFFE5A7C4)) }
+                OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Message Kavya…") }, maxLines = 3)
+                IconButton(enabled = draft.isNotBlank() && !busy, onClick = {
+                    val message = draft.trim()
+                    val key = keyStore.read(provider.name)
+                    if (key.isNullOrBlank()) { showSettings = true; status = "Add your ${provider.displayName} API key first."; return@IconButton }
+                    draft = ""
+                    lines.add(ChatLine("user", message))
+                    busy = true
+                    status = "Sending securely to ${provider.displayName}…"
+                    scope.launch {
+                        try {
+                            val history = lines.takeLast(12).map { ChatTurn(it.role, it.text) }
+                            val reply = client.send(ProviderConnection(provider, key, model.trim(), endpoint.trim()), history)
+                            lines.add(ChatLine("assistant", reply.text))
+                            status = "${reply.provider.displayName} · ${reply.model}"
+                            speak(reply.text)
+                        } catch (e: Exception) {
+                            status = e.message ?: "AI request failed."
+                            lines.add(ChatLine("assistant", "I couldn't reach the AI provider. Check the connection, model and API key, then try again."))
+                        } finally { busy = false }
+                    }
+                }) { Icon(Icons.Default.Send, "Send", tint = Color(0xFFE5A7C4)) }
+            }
+            Text("AI requests use your provider's internet API and may incur charges. Voice is spoken using installed Android TTS.", color = Color(0xFF77717F), fontSize = 9.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
+    }
+
+    private fun defaultModel(provider: AiProvider) = when (provider) {
+        AiProvider.OPENAI -> "gpt-4o-mini"
+        AiProvider.ANTHROPIC -> "claude-3-5-haiku-20241022"
+        AiProvider.GEMINI -> "gemini-2.5-flash"
+        AiProvider.OPENAI_COMPATIBLE -> "llama-3.3-70b-versatile"
+    }
+
+    @Composable
+    private fun AnimatedFace(listening: Boolean, speaking: Boolean) {
+        var blink by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            while (true) { kotlinx.coroutines.delay(2600); blink = true; kotlinx.coroutines.delay(130); blink = false }
+        }
+        val face = Color(0xFFE8BFAE)
+        Canvas(Modifier.size(118.dp).background(Color(0xFF211B28), CircleShape)) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            drawCircle(Color(0xFFB87978), radius = size.minDimension * .43f, center = Offset(cx, cy))
+            drawOval(face, topLeft = Offset(cx - size.width * .30f, cy - size.height * .34f), size = Size(size.width * .60f, size.height * .72f))
+            // Hair framing the forehead and sides.
+            drawArc(Color(0xFF30212A), 180f, 180f, false, Offset(cx-size.width*.32f, cy-size.height*.39f), Size(size.width*.64f,size.height*.43f), style=Stroke(width=size.width*.12f))
+            drawOval(Color(0xFF30212A), Offset(cx-size.width*.32f,cy-size.height*.22f), Size(size.width*.10f,size.height*.48f))
+            drawOval(Color(0xFF30212A), Offset(cx+size.width*.22f,cy-size.height*.22f), Size(size.width*.10f,size.height*.48f))
+            val eyeY = cy - size.height*.035f
+            val eyeW = size.width*.105f
+            val eyeH = if (blink) size.height*.012f else size.height*.045f
+            drawOval(Color(0xFF38252A), Offset(cx-size.width*.18f-eyeW/2,eyeY-eyeH/2), Size(eyeW,eyeH))
+            drawOval(Color(0xFF38252A), Offset(cx+size.width*.18f-eyeW/2,eyeY-eyeH/2), Size(eyeW,eyeH))
+            drawLine(Color(0xFF9B625D), Offset(cx,eyeY), Offset(cx-size.width*.025f,cy+size.height*.08f), strokeWidth=2.dp.toPx(), cap=StrokeCap.Round)
+            if (speaking) drawOval(Color(0xFF8D3F55), Offset(cx-size.width*.065f,cy+size.height*.19f), Size(size.width*.13f,size.height*.09f))
+            else drawArc(Color(0xFF9D4D5A), if (listening) 8f else 15f, if (listening) 164f else 150f, false, Offset(cx-size.width*.12f,cy+size.height*.15f), Size(size.width*.24f,size.height*.14f), style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round))
+            if (listening) {
+                drawCircle(Color(0xFFFFD6E7), radius=3.dp.toPx(), center=Offset(cx+size.width*.37f,cy-size.height*.32f))
+            }
+        }
     }
 }
