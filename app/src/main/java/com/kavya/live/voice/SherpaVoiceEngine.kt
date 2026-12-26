@@ -42,7 +42,7 @@ class SherpaVoiceEngine(context: Context) {
         require(text.isNotBlank()) { "Nothing to speak." }
         withContext(Dispatchers.IO) {
             val engine = ensureEngine()
-            val hasDevanagari = text.any { it in '\\u0900'..'\\u097F' }
+            val hasDevanagari = text.any { it in '\u0900'..'\u097F' }
             val romanHindiWords = Regex(
                 "(?i)\\b(aur|hai|hain|ho|kya|kaise|kyun|nahi|nahin|mujhe|tum|aap|mera|meri|mere|kar|karo|karna|tha|thi|the|achha|accha|haan|ji|bahut|abhi|kal|aaj|chalo|dekho|batao|suno|matlab)\\b"
             )
